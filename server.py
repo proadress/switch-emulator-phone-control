@@ -1,6 +1,6 @@
 """Phone-as-controller server: phones open a web page on the LAN and become four virtual controllers that
 Eden reads over its built-in UDP input (DSU / cemuhook protocol). No keyboard events are involved."""
-import json, os, secrets, socket, struct, subprocess, threading, time, zlib
+import json, os, secrets, shutil, socket, struct, subprocess, threading, time, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -119,8 +119,11 @@ class H(BaseHTTPRequestHandler):
 
 
 def ips():
-    out = subprocess.run(["ifconfig"], capture_output=True, text=True).stdout
-    return [l.split()[1] for l in out.splitlines() if l.strip().startswith("inet ") and "127.0.0.1" not in l]
+    if shutil.which("ifconfig"):  # macOS
+        out = subprocess.run(["ifconfig"], capture_output=True, text=True).stdout
+        return [l.split()[1] for l in out.splitlines() if l.strip().startswith("inet ") and "127.0.0.1" not in l]
+    out = subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True).stdout  # Linux
+    return [l.split()[3].split("/")[0] for l in out.splitlines() if " lo " not in l]
 
 
 def qr_text(text):
