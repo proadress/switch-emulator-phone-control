@@ -18,8 +18,9 @@
 
 ## 需求
 
-- Python 3（測試環境：macOS 27、Python 3.14）
-- 手機和電腦在同一個網路（同一個 Wi-Fi，或電腦開網路分享給手機）
+- Python 3（測試環境：macOS 27 和 Ubuntu 26.04，Python 3.14）
+- 手機和電腦在同一個網路（同一個 Wi-Fi，或電腦開網路分享給手機），或兩邊都在同一個 Tailscale 網路
+- Linux：需要 `ip` 指令（`iproute2`，Ubuntu 預設就有），沒有 `ifconfig` 也可以
 
 ## 使用
 
@@ -35,12 +36,46 @@ python3 server.py
 Safari 打開手把網頁 → 分享 → 加入主畫面。網址裡的 token 會存在 `.token`，
 伺服器重開後不會變，所以主畫面的捷徑可以一直用。電腦的 IP 變了就要重新加。
 
+### Linux：用 systemd 使用者服務常駐
+
+把下面存成 `~/.config/systemd/user/phone-pad.service`（路徑改成你 clone 的位置）：
+
+```ini
+[Unit]
+Description=Phone gamepad server (DSU)
+[Service]
+WorkingDirectory=%h/switch-emulator-phone-control
+ExecStart=/usr/bin/python3 server.py
+Restart=on-failure
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now phone-pad
+```
+
+- 重開機後，要先有人登入桌面，服務才會起來；要不登入也自動起來，需要 `sudo loginctl enable-linger $USER`。
+  沒開的話，重開機後手動執行 `systemctl --user start phone-pad`。
+- 用 `systemctl --user status phone-pad` 看狀態；網址裡的 token 在 repo 目錄的 `.token`。
+- 防火牆如果有開，要放行 TCP 8765（手機連的埠）。DSU 的 26760 只在本機，不用放行。
+
 ## 接上模擬器
 
 伺服器在 `127.0.0.1:26760` 提供 4 支 DSU 手把（slot 0 到 3 對應 P1 到 P4），
 這也是大多數模擬器預設的 DSU 位址。
 
-**Eden（yuzu 系列，在 Eden v0.2.1 macOS 版實測）**
+**Eden（yuzu 系列，在 Eden v0.2.1 macOS 版實測；Linux amd64 AppImage 只實測了啟動和載入遊戲，手機按鍵還沒在 Linux 上驗證）**
+
+Linux 在 Wayland 桌面（Ubuntu GNOME）上，AppImage 會走 XWayland，從 ssh 或服務啟動時要自己帶桌面環境變數，
+而且 `Eden.AppImage` 沒有 FUSE 時要加 `--appimage-extract-and-run`：
+
+```bash
+export XDG_RUNTIME_DIR=/run/user/$(id -u) DISPLAY=:0
+export XAUTHORITY=$(ls /run/user/$(id -u)/.mutter-Xwaylandauth.* | head -1)
+./Eden.AppImage --appimage-extract-and-run -g "遊戲檔.nsp"
+```
 
 先關掉 Eden（它結束時會把設定寫回去），再改 `~/.config/eden/qt-config.ini` 的 `[Controls]`：
 
